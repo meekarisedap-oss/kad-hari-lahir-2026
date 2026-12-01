@@ -720,7 +720,7 @@
           </div>
           <div>
             <label for="f-tarikh-lahir" class="block text-xs font-bold text-amber-900 mb-1">7. Tarikh Lahir *</label>
-            <input id="f-tarikh-lahir" type="text" class="field-input" placeholder="DD/MM/YYYY" required />
+            <input id="f-tarikh-lahir" type="text" class="field-input" placeholder="Contoh: 12/04/1985" required />
           </div>
           <div>
             <label for="f-no-tel" class="block text-xs font-bold text-emerald-900 mb-1">8. No Tel *</label>
@@ -728,9 +728,9 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-blue-100">
-          <button id="btn-cancel-member-modal" type="button" class="btn-secondary px-4 py-2.5 text-sm cursor-pointer">Batal</button>
-          <button type="submit" class="btn-primary px-5 py-2.5 text-sm cursor-pointer">Simpan Ahli</button>
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-blue-100">
+          <button id="btn-cancel-member-modal" type="button" class="btn-secondary px-4 py-2 text-sm cursor-pointer">Batal</button>
+          <button type="submit" class="btn-primary px-5 py-2 text-sm cursor-pointer">Simpan Rekod</button>
         </div>
       </form>
     </div>
@@ -738,14 +738,12 @@
 
   <!-- MODAL PENGESAHAN -->
   <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="surface-card w-full max-w-md p-5 sm:p-6 space-y-4">
-      <h3 class="text-lg font-bold text-indigo-950">Sahkan Tindakan</h3>
-      <p id="confirm-modal-message" class="text-sm text-slate-700 leading-relaxed">
-        Adakah anda pasti mahu memadam rekod ini?
-      </p>
+    <div class="surface-card w-full max-w-md p-5 space-y-4">
+      <h3 class="text-base font-bold text-indigo-950">Pengesahan Tindakan</h3>
+      <p id="confirm-modal-message" class="text-sm text-slate-700 leading-relaxed"></p>
       <div class="flex items-center justify-end gap-2 pt-2">
-        <button id="btn-confirm-cancel" type="button" class="btn-secondary px-4 py-2 text-sm cursor-pointer">Batal</button>
-        <button id="btn-confirm-ok" type="button" class="btn-danger-soft px-4 py-2 text-sm cursor-pointer">Ya, Teruskan</button>
+        <button id="btn-confirm-cancel" type="button" class="btn-secondary px-4 py-2 text-xs sm:text-sm cursor-pointer">Batal</button>
+        <button id="btn-confirm-ok" type="button" class="btn-danger-soft px-4 py-2 text-xs sm:text-sm cursor-pointer">Teruskan</button>
       </div>
     </div>
   </div>
@@ -764,7 +762,6 @@
 
       const DEFAULT_WISH_TEXT = 'Semoga setiap langkah hidupmu sentiasa diiringi rahmat Ilahi, kesihatan yang berpanjangan, ketenangan hati, serta kebahagiaan bersama insan tersayang. Selamat menyambut hari kelahiran yang penuh bermakna.';
 
-      /* Bersihkan hanya ID dalaman sistem (m_... atau ptk_...) dan tanda '-' */
       function sanitizeMemberNo(val) {
         const s = String(val || '').replace(/^['"]+|['"]+$/g, '').trim();
         if (!s || s === '-' || /^(m|ptk)_\d+/i.test(s) || /^bukan\s*ahli$/i.test(s)) {
@@ -1733,8 +1730,8 @@
             const idxPdm = findHeaderIndex(headers, ['pdm'], 5);
             const idxDob = findHeaderIndex(headers, ['tarikhlahir', 'tarikh_lahir', 'lahir', 'dob', 'tarikh'], 6);
             const idxTel = findHeaderIndex(headers, ['notel', 'nomortel', 'no_tel', 'tel', 'telefon', 'hp', 'phone'], 7);
+            const idxStatusKad = findHeaderIndex(headers, ['statuskad', 'statuspenghantaran', 'dihantar', 'sentyear'], -1);
 
-            /* Jika tajuk No Ahli berada di lajur 0 dengan ejaan lain, pastikan ia dibaca */
             if (idxNoAhli === -1) {
               idxNoAhli = (idxNama !== 0 && idxNoKp !== 0) ? 0 : -1;
             }
@@ -1742,6 +1739,7 @@
             let added = 0;
             let noAhliFoundCount = 0;
             let bukanAhliCount = 0;
+            const currentYear = new Date().getFullYear();
 
             for (let i = 1; i < lines.length; i++) {
               const cols = parseCsvLine(lines[i], delimiter);
@@ -1766,6 +1764,16 @@
               const telRaw = formatCleanDigits(cols[idxTel] || '');
               const finalTel = (!telRaw || telRaw === '0') ? '-' : telRaw;
 
+              let parsedSentYear = null;
+              if (idxStatusKad !== -1 && cols[idxStatusKad]) {
+                const statusVal = String(cols[idxStatusKad]).trim().toLowerCase();
+                if (statusVal.includes('sudah') || statusVal === 'ya' || statusVal === 'true' || statusVal === '1') {
+                  parsedSentYear = currentYear;
+                } else if (/^\d{4}$/.test(statusVal)) {
+                  parsedSentYear = Number(statusVal);
+                }
+              }
+
               const record = {
                 id: 'm_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
                 noAhli: noAhli,
@@ -1776,7 +1784,7 @@
                 pdm: (cols[idxPdm] || '').replace(/\s+/g, ' ').trim(),
                 tarikhLahir: finalTarikhLahir,
                 noTel: finalTel,
-                sentYear: null
+                sentYear: parsedSentYear
               };
 
               state.members.push(record);
@@ -1798,11 +1806,12 @@
       }
 
       function exportMembersCsv() {
-        const headers = ['No Ahli', 'Status Keahlian', 'Nama', 'No KP', 'Nama Cawangan', 'Nama Bahagian', 'PDM', 'Tarikh Lahir', 'No Tel'];
+        const headers = ['No Ahli', 'Status Keahlian', 'Nama', 'No KP', 'Nama Cawangan', 'Nama Bahagian', 'PDM', 'Tarikh Lahir', 'No Tel', 'Status Kad'];
         const rows = state.members.map(m => {
           const cleanNo = sanitizeMemberNo(m.noAhli);
           const cleanKp = formatCleanDigits(m.noKp) || (m.noKp || '');
           const cleanTel = formatCleanDigits(m.noTel) || (m.noTel || '');
+          const statusKad = isSentThisYear(m) ? 'Sudah Dihantar' : 'Belum Dihantar';
           return [
             cleanNo || '-',
             getMembershipStatus(m),
@@ -1812,7 +1821,8 @@
             m.namaBahagian || '',
             m.pdm || '',
             m.tarikhLahir || '',
-            (cleanTel && cleanTel !== '-') ? '="' + cleanTel + '"' : '-'
+            (cleanTel && cleanTel !== '-') ? '="' + cleanTel + '"' : '-',
+            statusKad
           ].map(val => {
             const s = String(val);
             if (s.startsWith('="')) return s;
@@ -2136,30 +2146,26 @@
             state.members = getDefaultMembers();
             saveData(false);
             refreshAllViews();
-            showToast('Data contoh 8 medan telah dipulihkan.', 'success');
+            showToast('Data contoh berjaya ditetapkan semula.', 'success');
           });
         });
 
         document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirm);
         document.getElementById('btn-confirm-ok').addEventListener('click', function () {
-          if (typeof pendingConfirmCallback === 'function') {
-            pendingConfirmCallback();
-          }
+          const cb = pendingConfirmCallback;
           closeConfirm();
+          if (typeof cb === 'function') cb();
         });
       }
 
-      window.addEventListener('DOMContentLoaded', function () {
-        loadData();
-        applyBranding();
-        bindEvents();
+      loadData();
+      bindEvents();
+      applyBranding();
 
-        if (sessionStorage.getItem(SESSION_KEY) === '1') {
-          unlockApp();
-        }
-      });
+      if (sessionStorage.getItem(SESSION_KEY) === '1') {
+        unlockApp();
+      }
     })();
   </script>
 </body>
 </html>
-```
