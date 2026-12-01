@@ -1730,7 +1730,11 @@
             const idxPdm = findHeaderIndex(headers, ['pdm'], 5);
             const idxDob = findHeaderIndex(headers, ['tarikhlahir', 'tarikh_lahir', 'lahir', 'dob', 'tarikh'], 6);
             const idxTel = findHeaderIndex(headers, ['notel', 'nomortel', 'no_tel', 'tel', 'telefon', 'hp', 'phone'], 7);
-            const idxStatusKad = findHeaderIndex(headers, ['statuskad', 'statuspenghantaran', 'dihantar', 'sentyear'], -1);
+            // Kesan lajur Status Kad daripada tajuk CSV, atau lajur ke-10 (indeks 9) jika eksport standard 10 lajur
+            let idxStatusKad = findHeaderIndex(headers, ['statuskad', 'statuspenghantaran', 'statuskad', 'dihantar', 'sentyear', 'status'], -1);
+            if (idxStatusKad === -1 && rawHeaderCols.length >= 10) {
+              idxStatusKad = 9;
+            }
 
             if (idxNoAhli === -1) {
               idxNoAhli = (idxNama !== 0 && idxNoKp !== 0) ? 0 : -1;
@@ -1739,6 +1743,7 @@
             let added = 0;
             let noAhliFoundCount = 0;
             let bukanAhliCount = 0;
+            let sentImportedCount = 0;
             const currentYear = new Date().getFullYear();
 
             for (let i = 1; i < lines.length; i++) {
@@ -1766,12 +1771,15 @@
 
               let parsedSentYear = null;
               if (idxStatusKad !== -1 && cols[idxStatusKad]) {
-                const statusVal = String(cols[idxStatusKad]).trim().toLowerCase();
-                if (statusVal.includes('sudah') || statusVal === 'ya' || statusVal === 'true' || statusVal === '1') {
+                const statusVal = String(cols[idxStatusKad]).replace(/^["']+|["']+$/g, '').trim().toLowerCase();
+                if (statusVal.includes('sudah') || statusVal === 'ya' || statusVal === 'true' || statusVal === '1' || statusVal === 'dihantar') {
                   parsedSentYear = currentYear;
                 } else if (/^\d{4}$/.test(statusVal)) {
                   parsedSentYear = Number(statusVal);
                 }
+              }
+              if (parsedSentYear !== null) {
+                sentImportedCount++;
               }
 
               const record = {
@@ -1794,7 +1802,7 @@
             saveData(false);
             refreshAllViews();
             showToast(
-              'Import selesai: ' + added + ' rekod (' + noAhliFoundCount + ' ada No Ahli · ' + bukanAhliCount + ' Bukan Ahli).',
+              'Import selesai: ' + added + ' rekod (' + sentImportedCount + ' Sudah Dihantar).',
               'success'
             );
           } catch (err) {
