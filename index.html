@@ -613,6 +613,17 @@
             </div>
           </div>
 
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-blue-100">
+            <div>
+              <label for="set-worker-id" class="block text-sm font-semibold text-blue-950 mb-1.5">ID Pekerja (Berasingan)</label>
+              <input id="set-worker-id" type="text" class="field-input" placeholder="Contoh: pekerja1" />
+            </div>
+            <div>
+              <label for="set-worker-pw" class="block text-sm font-semibold text-blue-950 mb-1.5">Kata Laluan Pekerja</label>
+              <input id="set-worker-pw" type="text" class="field-input" placeholder="Contoh: kerja123" />
+            </div>
+          </div>
+
           <button id="btn-save-settings" type="button" class="btn-primary w-full py-3 px-4 text-sm cursor-pointer">
             Simpan Tetapan Organisasi
           </button>
@@ -812,13 +823,16 @@
           logoUrl: '',
           defaultWish: DEFAULT_WISH_TEXT,
           adminId: 'admin',
-          adminPw: '123456'
+          adminPw: '123456',
+          workerId: 'pekerja',
+          workerPw: '123456'
         },
         members: [],
         lastSaved: null
       };
 
       let activeTab = 'dashboard';
+      let currentUserRole = 'Pengurus';
       let selectedStudioMemberId = null;
       let selectedCalendarMonth = new Date().getMonth() + 1;
       let selectedCalendarDay = new Date().getDate();
@@ -1025,6 +1039,9 @@
         document.getElementById('header-org-name').textContent = org;
         document.getElementById('card-org-label').textContent = org;
 
+        const roleBadge = document.getElementById('role-badge');
+        if (roleBadge) roleBadge.textContent = currentUserRole;
+
         const boxes = ['login-logo-box', 'header-logo-box', 'card-logo-box'];
         boxes.forEach(id => {
           const box = document.getElementById(id);
@@ -1041,6 +1058,8 @@
         document.getElementById('set-default-wish').value = state.settings.defaultWish || DEFAULT_WISH_TEXT;
         document.getElementById('set-admin-id').value = state.settings.adminId || 'admin';
         document.getElementById('set-admin-pw').value = state.settings.adminPw || '123456';
+        document.getElementById('set-worker-id').value = state.settings.workerId || 'pekerja';
+        document.getElementById('set-worker-pw').value = state.settings.workerPw || '123456';
       }
 
       function updateSyncInfo() {
@@ -1730,8 +1749,7 @@
             const idxPdm = findHeaderIndex(headers, ['pdm'], 5);
             const idxDob = findHeaderIndex(headers, ['tarikhlahir', 'tarikh_lahir', 'lahir', 'dob', 'tarikh'], 6);
             const idxTel = findHeaderIndex(headers, ['notel', 'nomortel', 'no_tel', 'tel', 'telefon', 'hp', 'phone'], 7);
-            // Kesan lajur Status Kad daripada tajuk CSV, atau lajur ke-10 (indeks 9) jika eksport standard 10 lajur
-            let idxStatusKad = findHeaderIndex(headers, ['statuskad', 'statuspenghantaran', 'statuskad', 'dihantar', 'sentyear', 'status'], -1);
+            let idxStatusKad = findHeaderIndex(headers, ['statuskad', 'statuspenghantaran', 'dihantar', 'sentyear', 'status'], -1);
             if (idxStatusKad === -1 && rawHeaderCols.length >= 10) {
               idxStatusKad = 9;
             }
@@ -1770,8 +1788,11 @@
               const finalTel = (!telRaw || telRaw === '0') ? '-' : telRaw;
 
               let parsedSentYear = null;
-              if (idxStatusKad !== -1 && cols[idxStatusKad]) {
-                const statusVal = String(cols[idxStatusKad]).replace(/^["']+|["']+$/g, '').trim().toLowerCase();
+              const candidateStatus = (idxStatusKad !== -1 && cols[idxStatusKad])
+                ? cols[idxStatusKad]
+                : (cols.length >= 10 ? cols[cols.length - 1] : '');
+              if (candidateStatus) {
+                const statusVal = String(candidateStatus).replace(/^["']+|["']+$/g, '').trim().toLowerCase();
                 if (statusVal.includes('sudah') || statusVal === 'ya' || statusVal === 'true' || statusVal === '1' || statusVal === 'dihantar') {
                   parsedSentYear = currentYear;
                 } else if (/^\d{4}$/.test(statusVal)) {
@@ -1882,8 +1903,11 @@
         reader.readAsText(file);
       }
 
-      function unlockApp() {
-        sessionStorage.setItem(SESSION_KEY, '1');
+      function unlockApp(roleLabel) {
+        if (roleLabel) {
+          currentUserRole = roleLabel;
+        }
+        sessionStorage.setItem(SESSION_KEY, currentUserRole);
         document.getElementById('login-screen').classList.add('hidden');
         document.getElementById('app-screen').classList.remove('hidden');
         document.getElementById('bottom-nav-bar').classList.remove('hidden');
@@ -1905,9 +1929,13 @@
           const pwVal = document.getElementById('login-password').value.trim();
           const errEl = document.getElementById('login-error');
 
-          if (idVal === state.settings.adminId && pwVal === state.settings.adminPw) {
+          const isAdmin = idVal === state.settings.adminId && pwVal === state.settings.adminPw;
+          const isWorker = state.settings.workerId && idVal === state.settings.workerId && pwVal === state.settings.workerPw;
+
+          if (isAdmin || isWorker) {
             errEl.classList.add('hidden');
-            unlockApp();
+            const roleName = isWorker ? 'Pekerja' : 'Pengurus';
+            unlockApp(roleName);
             showToast('Selamat datang kembali, ' + idVal + '.', 'success');
           } else {
             errEl.classList.remove('hidden');
@@ -2120,12 +2148,16 @@
           const newWish = document.getElementById('set-default-wish').value.trim() || DEFAULT_WISH_TEXT;
           const newId = document.getElementById('set-admin-id').value.trim() || 'admin';
           const newPw = document.getElementById('set-admin-pw').value.trim() || '123456';
+          const newWorkerId = document.getElementById('set-worker-id').value.trim() || 'pekerja';
+          const newWorkerPw = document.getElementById('set-worker-pw').value.trim() || '123456';
 
           state.settings.orgName = newOrg;
           state.settings.logoUrl = newLogo;
           state.settings.defaultWish = newWish;
           state.settings.adminId = newId;
           state.settings.adminPw = newPw;
+          state.settings.workerId = newWorkerId;
+          state.settings.workerPw = newWorkerPw;
 
           document.getElementById('card-message-input').value = newWish;
           saveData(false);
@@ -2170,8 +2202,9 @@
       bindEvents();
       applyBranding();
 
-      if (sessionStorage.getItem(SESSION_KEY) === '1') {
-        unlockApp();
+      const savedRole = sessionStorage.getItem(SESSION_KEY);
+      if (savedRole) {
+        unlockApp(savedRole);
       }
     })();
   </script>
